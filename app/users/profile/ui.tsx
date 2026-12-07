@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getMe, type User } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { getMe, uploadAndSaveProfileImage, type User } from "./api";
 import { descriptionStyles, headingStyles } from "@/styles/text";
 
 export default function ProfileUi() {
   const [user, setUser] = useState<User | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     async function fetchProfile() {
@@ -13,13 +17,40 @@ export default function ProfileUi() {
         const data = await getMe();
         setUser(data.user);
       } catch (err) {
-        return;
+        return err;
       }
     }
 
     fetchProfile();
-    return () => {};
+    return () => { };
   }, []);
+
+  useEffect(() => {
+    if (user?.profileImage?.url) setAvatarUrl(user.profileImage.url);
+  }, [user]);
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setError("Please select an image file.");
+      return;
+    }
+
+    setError(null);
+    setUploading(true);
+    try {
+      const result = await uploadAndSaveProfileImage(file, "/uav/avatars");
+      setAvatarUrl(result.profileImage.url);
+    } catch (err: any) {
+      setError(err?.message ?? "Upload failed. Please try again.");
+    } finally {
+      setUploading(false);
+      // reset input so the same file can be re-selected
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
 
   if (!user) return null;
 
@@ -46,8 +77,38 @@ export default function ProfileUi() {
         {/* Profile card */}
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
           <div className="flex flex-col items-center gap-4 border-b border-border bg-muted px-6 py-8 sm:flex-row sm:items-center">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary text-2xl font-semibold text-primary-fg">
-              {initials}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+                className="group relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-primary text-2xl font-semibold text-primary-fg focus:outline-none focus:ring-2 focus:ring-secondary disabled:cursor-not-allowed"
+                aria-label="Upload avatar"
+              >
+                {avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarUrl}
+                    alt="Profile avatar"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  initials
+                )}
+
+                {/* Hover overlay */}
+                <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  {uploading ? "Uploading…" : "Change"}
+                </span>
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="hidden"
+              />
             </div>
             <div className="text-center sm:text-left">
               <h2 className="text-lg font-semibold text-card-fg">{user.email}</h2>
@@ -56,6 +117,12 @@ export default function ProfileUi() {
               </span>
             </div>
           </div>
+
+          {error && (
+            <div className="border-b border-border bg-red-500/10 px-6 py-3 text-sm text-red-600">
+              {error}
+            </div>
+          )}
 
           {/* Detail rows */}
           <dl className="divide-y divide-border">
