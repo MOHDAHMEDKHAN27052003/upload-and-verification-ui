@@ -1,15 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getMe, uploadAndSaveProfileImage, type User } from "./api";
+import { useRouter } from "next/navigation";
+import { useDispatch } from "react-redux";
+import { getMe, uploadAndSaveProfileImage, signOut, type User } from "./api";
+import { clearAuth } from "@/store/slice/authSlice";
 import { descriptionStyles, headingStyles } from "@/styles/text";
 
 export default function ProfileUi() {
   const [user, setUser] = useState<User | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const router = useRouter();
+  const dispatch = useDispatch();
 
   useEffect(() => {
     async function fetchProfile() {
@@ -20,9 +27,8 @@ export default function ProfileUi() {
         return err;
       }
     }
-
     fetchProfile();
-    return () => { };
+    return () => {};
   }, []);
 
   useEffect(() => {
@@ -47,8 +53,26 @@ export default function ProfileUi() {
       setError(err?.message ?? "Upload failed. Please try again.");
     } finally {
       setUploading(false);
-      // reset input so the same file can be re-selected
       if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function handleSignOut() {
+    setError(null);
+    setSigningOut(true);
+    try {
+      await signOut();
+    } catch (err: any) {
+      // Even if the server call fails, we still clear local auth so the
+      // user isn't stuck in a half-signed-in state.
+      setError(err?.message ?? "Sign out failed. Please try again.");
+    } finally {
+      dispatch(clearAuth());
+      // Drop cached user/avatar so this component doesn't flash stale data
+      setUser(null);
+      setAvatarUrl(null);
+      setSigningOut(false);
+      router.replace("/auth/send-otp");
     }
   }
 
@@ -65,13 +89,21 @@ export default function ProfileUi() {
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
         {/* Header */}
-        <header className="mb-8">
-          <h1 className={headingStyles}>
-            My Profile
-          </h1>
-          <p className={descriptionStyles}>
-            Manage your account details and view your membership.
-          </p>
+        <header className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <h1 className={headingStyles}>My Profile</h1>
+            <p className={descriptionStyles}>
+              Manage your account details and view your membership.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="shrink-0 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-card-fg transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {signingOut ? "Signing out…" : "Sign out"}
+          </button>
         </header>
 
         {/* Profile card */}
@@ -96,8 +128,7 @@ export default function ProfileUi() {
                   initials
                 )}
 
-                {/* Hover overlay */}
-                <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+                <span className="absolute inset-0 flex items-center justify-center bg-foreground/50 text-xs font-medium text-primary-fg opacity-0 transition-opacity group-hover:opacity-100">
                   {uploading ? "Uploading…" : "Change"}
                 </span>
               </button>
@@ -119,7 +150,7 @@ export default function ProfileUi() {
           </div>
 
           {error && (
-            <div className="border-b border-border bg-red-500/10 px-6 py-3 text-sm text-red-600">
+            <div className="border-b border-border bg-danger/10 px-6 py-3 text-sm text-danger">
               {error}
             </div>
           )}

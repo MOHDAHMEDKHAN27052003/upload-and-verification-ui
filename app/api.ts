@@ -29,10 +29,12 @@ apiClient.interceptors.response.use(
     };
 
     // Only attempt refresh on 401, and only once per request
+    // in apiClient.interceptors.response.use(...)
     if (
       error.response?.status === 401 &&
       !originalRequest._retry &&
-      !originalRequest.url?.includes('/auth/refresh')
+      !originalRequest.url?.includes("/auth/refresh") &&
+      !originalRequest.url?.includes("/auth/signout")   // ← add this
     ) {
       originalRequest._retry = true;
 

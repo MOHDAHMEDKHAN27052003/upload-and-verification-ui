@@ -150,3 +150,7 @@ export async function uploadImageToImageKit(
     throw error;
   }
 }
+
+export async function signOut(): Promise<void> {
+  await apiClient.post("/auth/signout");
+}
